@@ -26,7 +26,9 @@
 #include <Wire.h>
 #endif
 
-#if DISPLAY_TYPE == 2
+#if DISPLAY_TYPE == 3
+#include "display/stick_display.h" // M5StickC Plus2: ST7789 via M5Unified
+#elif DISPLAY_TYPE == 2
 #include "display/ch1116.h"  // For 1.54" CH1116 (SH1106-compatible, 1-col offset)
 #elif DISPLAY_TYPE == 1
 #include <Adafruit_SH110X.h> // For 1.3" SH1106
@@ -54,7 +56,10 @@ extern WebServer server;         // Defined in web.cpp
 extern Preferences preferences;  // Defined in settings.cpp
 
 // ========== Display Object ==========
-#if DISPLAY_TYPE == 2
+#if DISPLAY_TYPE == 3
+  // M5StickC Plus2: 128x64 monochrome canvas, stretch-blitted to the ST7789
+  StickDisplay display(SCREEN_WIDTH, SCREEN_HEIGHT);
+#elif DISPLAY_TYPE == 2
   // CH1116 display (1.54", SH1106-compatible with corrected column offset)
   #if DISPLAY_INTERFACE == 1
     Adafruit_CH1116 display(SCREEN_WIDTH, SCREEN_HEIGHT, &SPI, SPI_DC_PIN, SPI_RST_PIN, SPI_CS_PIN);
@@ -170,7 +175,7 @@ bool getTimeWithTimeout(struct tm *timeinfo, unsigned long timeout_ms) {
 // AnimatedPixelClock so a style ported later keeps the same number on both
 // devices; 4 is a legacy alias for 3 and 12-15 are that project's styles we
 // have not ported, so neither appears here.
-const uint8_t CLOCK_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 16, 18, 19};
+const uint8_t CLOCK_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 16, 18, 19, 20};
 const uint8_t CLOCK_STYLE_COUNT = sizeof(CLOCK_STYLES) / sizeof(CLOCK_STYLES[0]);
 
 bool isValidClockStyle(uint8_t id) {
@@ -221,7 +226,9 @@ void flushTouchStyleSave() {
 
 #if TOUCH_BUTTON_ENABLED
 // One resolved tap: wake a dark panel, or step metrics -> clock -> visualizer.
-void handleTouchTap() {
+// stepStyles is false for the M5StickC's A/C buttons: there, style stepping
+// belongs to button B alone, so a tap with nothing else to switch to idles.
+void handleTouchTap(bool stepStyles) {
   if (handleTemporaryDisplayWake()) return;
   // Stops are metrics -> clock -> visualizer -> metrics, skipping the
   // ones that have nothing to show. The visualizer only joins while sound
@@ -244,7 +251,7 @@ void handleTouchTap() {
     } else if (metricsStop) {
       manualClockMode = false;
       Serial.println("Touch button: Clock -> metrics");
-    } else {
+    } else if (stepStyles) {
       advanceClockStyleFromTouch();
     }
   } else if (metricsStop) {
@@ -254,25 +261,44 @@ void handleTouchTap() {
     httpForceViz = true;
     vizNoteForced();
     Serial.println("Touch button: Clock -> visualizer");
-  } else {
+  } else if (stepStyles) {
     advanceClockStyleFromTouch();
   }
 }
+
+#if defined(M5STICKC_PLUS2)
+// Button B: put the clock on screen if something else owns it, then step the
+// style (persisted by advanceClockStyleFromTouch once the taps stop).
+void handleM5StyleTap() {
+  if (handleTemporaryDisplayWake()) return;
+  if (httpForceViz) {
+    httpForceViz = false;
+    Serial.println("Button B: Leaving visualizer");
+  }
+  if (metricData.online && !manualClockMode) {
+    manualClockMode = true;
+    Serial.println("Button B: Metrics -> clock");
+  }
+  advanceClockStyleFromTouch();
+}
+#endif
 
 // Every tap acts at once. Waiting out the triple-tap gap first made a single
 // tap feel laggy, so the third tap of a quick run instead undoes what the
 // first two did and starts game mode.
 #define TOUCH_TAP_GAP_MS 400
-static void handleTouchTapAt(unsigned long now);
+static void handleTouchTapAt(unsigned long now, uint8_t btn);
 
 void pollTouchTaps() {
   unsigned long when;
-  while (checkTouchButtonPressed(&when)) handleTouchTapAt(when);
+  uint8_t btn = 0;
+  while (checkTouchButtonPressed(&when, &btn)) handleTouchTapAt(when, btn);
 }
 
 // `now` is the release time the interrupt stamped, so the gap between taps is
-// measured on the finger, not on how busy the loop was.
-static void handleTouchTapAt(unsigned long now) {
+// measured on the finger, not on how busy the loop was. `btn` is the button
+// that produced the tap (M5StickC: 0=A, 1=B, 2=C; 0 on touch boards).
+static void handleTouchTapAt(unsigned long now, uint8_t btn) {
   nextDisplayUpdate = 0; // draw the result now, not at the next frame slot
 #if GAMEPAD_ENABLED
   static uint8_t count = 0;
@@ -285,27 +311,40 @@ static void handleTouchTapAt(unsigned long now) {
     Serial.println("Touch button: Leaving game mode");
     return;
   }
-  if (!count || now - lastTap > TOUCH_TAP_GAP_MS) {
-    count = 0;
-    snapStyle = settings.clockStyle;
-    snapManual = manualClockMode;
-    snapViz = httpForceViz;
-  }
-  lastTap = now;
-  if (++count >= 3) {
-    count = 0;
-    if (settings.clockStyle != snapStyle) {
-      settings.clockStyle = snapStyle;
-      resetClockAnimationState();
+  // Only button A counts toward the triple tap. btn is always 0 on the
+  // touch boards, so their behaviour is unchanged.
+  if (btn == 0) {
+    if (!count || now - lastTap > TOUCH_TAP_GAP_MS) {
+      count = 0;
+      snapStyle = settings.clockStyle;
+      snapManual = manualClockMode;
+      snapViz = httpForceViz;
     }
-    manualClockMode = snapManual;
-    httpForceViz = snapViz;
-    gameModeStart();
-    Serial.println("Touch button: Triple tap -> game mode");
-    return;
+    lastTap = now;
+    if (++count >= 3) {
+      count = 0;
+      if (settings.clockStyle != snapStyle) {
+        settings.clockStyle = snapStyle;
+        resetClockAnimationState();
+      }
+      manualClockMode = snapManual;
+      httpForceViz = snapViz;
+      gameModeStart();
+      Serial.println("Touch button: Triple tap -> game mode");
+      return;
+    }
   }
 #endif
-  handleTouchTap();
+#if defined(M5STICKC_PLUS2)
+  // A/C cycle screens (metrics <-> clock <-> visualizer); B steps clock styles.
+  if (btn == 1) {
+    handleM5StyleTap();
+    return;
+  }
+  handleTouchTap(false);
+#else
+  handleTouchTap(true);
+#endif
 }
 #endif
 
@@ -461,12 +500,24 @@ void cycleClockScreens() {
         case 16: displayClockWithTron(); break;
         case 18: displayClockWithLife(); break;
         case 19: displayClockWithDragonBall(); break;
+        case 20: displayIPClock(); break;
     }
 }
 
 // ========== setup() ==========
 void setup() {
   Serial.begin(115200);
+
+#if defined(M5STICKC_PLUS2)
+  // GPIO4 (HOLD) must go high before anything else: on battery power the PMIC
+  // drops the rail as soon as the power button is released.
+  pinMode(4, OUTPUT);
+  digitalWrite(4, HIGH);
+  // M5Unified brings up the AXP2101, the ST7789 panel and the buttons.
+  // cfg.serial_baudrate defaults to 0, so Serial stays as configured above.
+  M5.begin(M5.config());
+#endif
+
   delay(1000);
 
   Serial.printf("Boot reason: %s\n", getResetReasonName());
@@ -751,6 +802,9 @@ void loop() {
         break;
       case 19:
         displayClockWithDragonBall();
+        break;
+      case 20:
+        displayIPClock();
         break;
       default:
         displayStandardClock();

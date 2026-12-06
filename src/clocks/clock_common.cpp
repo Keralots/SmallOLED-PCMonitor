@@ -7,6 +7,7 @@
 #include "clocks.h"
 #include "clock_globals.h"
 #include "../display/display.h"
+#include <WiFi.h>
 
 static void advanceDisplayTimeState(int& hour, int& minute, bool& isPM) {
   minute++;
@@ -379,4 +380,48 @@ void displayLargeClock() {
   if (!wifiConnected) {
     drawNoWiFiIcon(0, 0);
   }
+}
+
+// ========== IP Info Clock (style 20) ==========
+// A clock style that answers "what address did the router give me?" without
+// relying on the brief boot splash. Time on top, the DHCP address in the
+// middle, network name below.
+void displayIPClock() {
+  struct tm timeinfo;
+  bool haveTime = peekLocalTime(&timeinfo);
+  bool online = (WiFi.status() == WL_CONNECTED);
+
+  display.clearDisplay();
+  display.setTextColor(DISPLAY_WHITE);
+
+  char clock[8];
+  if (haveTime) {
+    int h = timeinfo.tm_hour;
+    int m = timeinfo.tm_min;
+    if (!settings.use24Hour) {
+      h %= 12;
+      if (h == 0) h = 12;
+    }
+    snprintf(clock, sizeof(clock), "%02d:%02d", h, m);
+  } else {
+    strcpy(clock, "--:--");
+  }
+  display.setTextSize(2);
+  display.setCursor((SCREEN_WIDTH - (int)strlen(clock) * 12) / 2, 0);
+  display.print(clock);
+
+  display.drawLine(0, 19, SCREEN_WIDTH - 1, 19, DISPLAY_WHITE);
+
+  // Size 2 only for short addresses: 192.168.0.10 is 12 chars = 144 px.
+  String ip = online ? WiFi.localIP().toString() : String("no IP");
+  int ipSize = ((int)ip.length() * 12 <= SCREEN_WIDTH) ? 2 : 1;
+  display.setTextSize(ipSize);
+  display.setCursor((SCREEN_WIDTH - (int)ip.length() * 6 * ipSize) / 2, 28);
+  display.print(ip);
+
+  display.setTextSize(1);
+  String line = online ? ("WiFi: " + WiFi.SSID()) : String("WiFi: not connected");
+  if (line.length() > 21) line = line.substring(0, 21);
+  display.setCursor((SCREEN_WIDTH - (int)line.length() * 6) / 2, 50);
+  display.print(line);
 }

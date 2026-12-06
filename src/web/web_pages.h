@@ -130,6 +130,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                   <option value="16" %SEL_CLOCKSTYLE_16%>TRON</option>
                   <option value="18" %SEL_CLOCKSTYLE_18%>Game of Life</option>
                   <option value="19" %SEL_CLOCKSTYLE_19%>Dragon Ball</option>
+                  <option value="20" %SEL_CLOCKSTYLE_20%>IP Address</option>
                   <option value="9" %SEL_CLOCKSTYLE_9%>Custom rotation</option>
                 </select>
               </div>
@@ -1315,7 +1316,7 @@ if (show) { var e = document.getElementById(show); if (e) e.style.display = ''; 
 }
 if (clockStyle) { clockStyle.addEventListener('change', syncClockPanels); syncClockPanels(); }
 var cycleInput = $('#cycleConfig'), cycleRows = $('#cycleRows');
-var cycleNames = {0:'Mario',1:'Standard',2:'Large',3:'Space Invaders',5:'Arkanoid',6:'Pac-Man',7:'Snake',8:'Tetris',10:'Asteroids',11:'Dino Runner',14:'Weather',16:'TRON',18:'Game of Life',19:'Dragon Ball'};
+var cycleNames = {0:'Mario',1:'Standard',2:'Large',3:'Space Invaders',5:'Arkanoid',6:'Pac-Man',7:'Snake',8:'Tetris',10:'Asteroids',11:'Dino Runner',14:'Weather',16:'TRON',18:'Game of Life',19:'Dragon Ball',20:'IP Address'};
 if (cycleInput && cycleRows) {
 var cycleItems = cycleInput.value.split(',').map(function (v) { var p = v.split(':'); return { id: Number(p[0]), seconds: Number(p[1]), enabled: Number(p[1]) > 0 }; });
 Object.keys(cycleNames).forEach(function (k) { var id = Number(k); if (!cycleItems.some(function (v) { return v.id === id; })) cycleItems.push({ id: id, seconds: 300, enabled: false }); });

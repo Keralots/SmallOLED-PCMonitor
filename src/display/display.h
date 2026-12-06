@@ -21,9 +21,21 @@
   #define DISPLAY_TYPE DEFAULT_DISPLAY_TYPE
 #endif
 
+// Display type 3: M5StickC Plus2 - ST7789 135x240 color panel driven through
+// M5Unified; the firmware keeps drawing into a 128x64 monochrome canvas that
+// stick_display.cpp stretches onto the panel.
+#if DISPLAY_TYPE == 3
+  #include "stick_display.h"
+  extern StickDisplay display;
+  #ifndef DISPLAY_WHITE
+    #define DISPLAY_WHITE 1
+  #endif
+  #ifndef DISPLAY_BLACK
+    #define DISPLAY_BLACK 0
+  #endif
 // Display type 1: SH1106 (1.3") - has 132x64 RAM, driver applies 2-column offset
 // Display type 2: CH1116 (1.54") - SH1106-compatible, uses a 1-column offset
-#if DISPLAY_TYPE == 1 || DISPLAY_TYPE == 2
+#elif DISPLAY_TYPE == 1 || DISPLAY_TYPE == 2
   #if DISPLAY_TYPE == 2
     #include "ch1116.h"
     extern Adafruit_CH1116 display;
