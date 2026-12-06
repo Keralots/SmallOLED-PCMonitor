@@ -29,7 +29,9 @@ void assertBounds(int value, int minVal, int maxVal, const char* name);
 #endif
 
 void initTouchButton();
-bool checkTouchButtonPressed(unsigned long *when = nullptr);
+// `btn` receives which button produced the tap (M5StickC: 0=A, 1=B, 2=C;
+// always 0 on touch-sensor boards). May be nullptr.
+bool checkTouchButtonPressed(unsigned long *when = nullptr, uint8_t *btn = nullptr);
 void resetTouchButtonState();
 
 // True when `pin` can physically host the touch input on this build: rejects

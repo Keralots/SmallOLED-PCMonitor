@@ -62,6 +62,9 @@ void displayStandardClock();
 // ========== Large Clock ==========
 void displayLargeClock();
 
+// ========== IP Info Clock ==========
+void displayIPClock();
+
 // ========== Mario Clock ==========
 void displayClockWithMario();
 void updateMarioAnimation(struct tm* timeinfo);

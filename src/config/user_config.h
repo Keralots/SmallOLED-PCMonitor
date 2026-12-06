@@ -17,6 +17,8 @@
 //   0 = SSD1306 (0.96" OLED, common small displays)
 //   1 = SH1106  (1.3" OLED, larger displays - has 132x64 RAM with 2-col offset)
 //   2 = CH1116  (1.54" OLED, SH1106-compatible but uses no column offset)
+//   3 = M5StickC Plus2 (ST7789 135x240 color TFT; selected by the
+//       m5stickc-plus2 PlatformIO env via -DDISPLAY_TYPE=3)
 //
 // Note: 2.42" SSD1309 panels use the SSD1306 driver, so leave this at 0 for
 // those as well - there is no separate display type for them.
@@ -122,7 +124,11 @@
 // ========== LED PWM Night Light Configuration ==========
 // Filament LED night light control via GPIO 1 and 2N2222 transistor
 // Gesture-based control using TTP223 touch button
+// Overridable per environment (the m5stickc-plus2 env builds with
+// -DLED_PWM_ENABLED=0: the GPIO1 transistor mod does not exist there).
+#ifndef LED_PWM_ENABLED
 #define LED_PWM_ENABLED 1                // 1 = enabled, 0 = disabled (default: 0)
+#endif
 #define LED_PWM_PIN 1                    // GPIO pin for PWM LED control (GPIO 1)
 #define LED_PWM_CHANNEL 0                // PWM channel (0-15)
 #define LED_PWM_FREQ 5000                // PWM frequency in Hz

@@ -123,6 +123,19 @@ For detailed instructions, keep reading below.
 
 <img width="1129" height="726" alt="image" src="https://github.com/user-attachments/assets/f5283d18-aadc-475a-bbcf-92fd39dc40cc" />
 
+### M5StickC Plus2 (community port)
+
+The firmware can also run on an **M5StickC Plus2** (ESP32-PICO, 135x240 ST7789
+colour TFT, built-in A/B/C buttons). The existing 128x64 layouts are stretched
+to the colour panel, and the build adds multi-network WiFi plus an "IP Address"
+clock style. Build with `pio run -e m5stickc-plus2`.
+
+Game Mode is disabled in this build because no BLE gamepad was available for
+testing, and the GPIO1 LED night light does not exist on this board.
+
+See **[M5STICKC-PLUS2.md](M5STICKC-PLUS2.md)** for details, button mapping and
+limitations. This port was written by an AI coding agent and tested by a human.
+
 ### Touch Button (Optional)
 ##### Wiring for optional filament led and TTP223 sensor
 

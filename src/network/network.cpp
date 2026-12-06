@@ -146,6 +146,169 @@ bool connectManualWiFi(const char* ssid, const char* password) {
   }
 }
 
+// ========== Known WiFi Networks (multi-SSID) ==========
+// WiFiManager only remembers one network. To let the stick move between
+// locations, keep up to WIFI_NET_MAX networks (most recently used first) in the
+// same "pcmonitor" NVS namespace and try them all at boot. Stored in the same
+// namespace on purpose: the web UI factory reset already wipes it.
+#define WIFI_NET_MAX 4
+static String wifiNetSsid[WIFI_NET_MAX];
+static String wifiNetPass[WIFI_NET_MAX];
+static int wifiNetCount = 0;
+static int wifiNextAttempt = 0;
+
+static void loadKnownWiFiNetworks() {
+  wifiNetCount = 0;
+  preferences.begin("pcmonitor", true);
+  uint8_t stored = preferences.getUChar("wfN", 0);
+  if (stored > WIFI_NET_MAX) stored = WIFI_NET_MAX;
+  for (uint8_t i = 0; i < stored; i++) {
+    String ssid = preferences.getString(("wfS" + String(i)).c_str(), "");
+    String pass = preferences.getString(("wfP" + String(i)).c_str(), "");
+    if (ssid.isEmpty()) continue;
+    wifiNetSsid[wifiNetCount] = ssid;
+    wifiNetPass[wifiNetCount] = pass;
+    wifiNetCount++;
+  }
+  preferences.end();
+  Serial.printf("Known WiFi networks: %d\n", wifiNetCount);
+}
+
+static void rememberWiFiNetwork(const String &ssid, const String &pass) {
+  if (ssid.isEmpty()) return;
+
+  int known = -1;
+  for (int i = 0; i < wifiNetCount; i++) {
+    if (wifiNetSsid[i] == ssid) {
+      known = i;
+      break;
+    }
+  }
+  // psk() is empty for an open network; keep what was stored for this SSID.
+  String keepPass = (known >= 0) ? wifiNetPass[known] : pass;
+
+  // Rebuild with the network that just worked at the front: newest first is
+  // the one most likely to be used again at the next boot.
+  String ssids[WIFI_NET_MAX];
+  String passes[WIFI_NET_MAX];
+  int n = 0;
+  ssids[n] = ssid;
+  passes[n] = keepPass;
+  n++;
+  for (int i = 0; i < wifiNetCount && n < WIFI_NET_MAX; i++) {
+    if (i == known) continue;
+    ssids[n] = wifiNetSsid[i];
+    passes[n] = wifiNetPass[i];
+    n++;
+  }
+
+  wifiNetCount = n;
+  for (int i = 0; i < n; i++) {
+    wifiNetSsid[i] = ssids[i];
+    wifiNetPass[i] = passes[i];
+  }
+
+  preferences.begin("pcmonitor", false);
+  preferences.putUChar("wfN", n);
+  for (int i = 0; i < n; i++) {
+    preferences.putString(("wfS" + String(i)).c_str(), ssids[i]);
+    preferences.putString(("wfP" + String(i)).c_str(), passes[i]);
+  }
+  preferences.end();
+  Serial.printf("Saved WiFi network '%s' (%d known)\n", ssid.c_str(), n);
+}
+
+// WiFiManager applies a configured static IP inside its own connect path. The
+// multi-network path bypasses it, so apply the same config here.
+static void applyStaticIPToWiFi() {
+  if (!settings.useStaticIP) return;
+  IPAddress ip, gw, sn, dns1, dns2;
+  if (ip.fromString(settings.staticIP) && gw.fromString(settings.gateway) &&
+      sn.fromString(settings.subnet) && dns1.fromString(settings.dns1)) {
+    if (!dns2.fromString(settings.dns2)) dns2 = dns1;
+    WiFi.config(ip, gw, sn, dns1, dns2);
+  }
+}
+
+// Connect and wait for DHCP, not just association: WiFi.status() reports
+// WL_CONNECTED before the lease arrives, which used to let boot continue with
+// 0.0.0.0 and an mDNS that could never start.
+static bool connectToKnownWiFi(const String &ssid, const String &pass,
+                               uint32_t timeoutMs) {
+  Serial.printf("Trying WiFi '%s'...\n", ssid.c_str());
+  WiFi.disconnect(false, false);
+  delay(50);
+  WiFi.begin(ssid.c_str(), pass.c_str());
+
+  unsigned long start = millis();
+  while (millis() - start < timeoutMs) {
+    wl_status_t st = WiFi.status();
+    if (st == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0)) {
+      return true;
+    }
+    if (st == WL_NO_SSID_AVAIL || st == WL_CONNECT_FAILED) break;
+    delay(100);
+  }
+  WiFi.disconnect(false, false);
+  delay(50);
+  return false;
+}
+
+// Scan once, then try saved networks that are actually in range. maxTries=1 is
+// used by the periodic reconnect so one loop iteration stays short enough for
+// the 15 s task watchdog; boot tries every present network.
+static bool connectKnownWiFiNetworks(uint32_t timeoutMs, int maxTries) {
+  if (wifiNetCount == 0) return false;
+  WiFi.mode(WIFI_STA);
+  applyStaticIPToWiFi();
+
+  Serial.println("Scanning for known WiFi networks...");
+  int found = WiFi.scanNetworks();
+  bool present[WIFI_NET_MAX] = {false};
+  int presentCount = 0;
+  for (int i = 0; i < wifiNetCount; i++) {
+    for (int j = 0; j < found; j++) {
+      if (WiFi.SSID(j) == wifiNetSsid[i]) {
+        present[i] = true;
+        presentCount++;
+        break;
+      }
+    }
+  }
+  WiFi.scanDelete();
+
+  if (presentCount == 0) {
+    Serial.println("No known WiFi network in range");
+    return false;
+  }
+
+  if (wifiNextAttempt >= wifiNetCount) wifiNextAttempt = 0;
+  int tries = 0;
+  for (int k = 0; k < wifiNetCount && tries < maxTries; k++) {
+    int i = (wifiNextAttempt + k) % wifiNetCount;
+    if (!present[i]) continue;
+    tries++;
+    wifiNextAttempt = (i + 1) % wifiNetCount;
+    if (connectToKnownWiFi(wifiNetSsid[i], wifiNetPass[i], timeoutMs)) {
+      Serial.printf("Connected to known network: %s\n", wifiNetSsid[i].c_str());
+      return true;
+    }
+  }
+  Serial.println("Could not connect to any known WiFi network");
+  return false;
+}
+
+// Block until DHCP hands out an address (max 5 s). No-op when already set.
+static void waitForIPAddress() {
+  if (!(WiFi.getMode() & WIFI_STA)) return;
+  unsigned long start = millis();
+  while (WiFi.status() == WL_CONNECTED &&
+         WiFi.localIP() == IPAddress(0, 0, 0, 0) &&
+         millis() - start < 5000) {
+    delay(100);
+  }
+}
+
 // ========== Network Initialization ==========
 void initNetwork() {
   // Apply static IP if configured
@@ -166,9 +329,22 @@ void initNetwork() {
   wifiManager.setConfigPortalBlocking(false);
 #endif
 
-  bool connected = (strlen(AP_PASSWORD) > 0)
-    ? wifiManager.autoConnect(AP_NAME, AP_PASSWORD)
-    : wifiManager.autoConnect(AP_NAME);
+  bool connected = false;
+
+  // Try every network remembered from earlier sessions (newest first). This is
+  // what makes moving the stick between home/office work without re-entering
+  // credentials. WiFiManager's single saved network is the fallback below.
+  loadKnownWiFiNetworks();
+  if (wifiNetCount > 0) {
+    if (displayAvailable) displayConnecting();
+    connected = connectKnownWiFiNetworks(6000, WIFI_NET_MAX);
+  }
+
+  if (!connected) {
+    connected = (strlen(AP_PASSWORD) > 0)
+      ? wifiManager.autoConnect(AP_NAME, AP_PASSWORD)
+      : wifiManager.autoConnect(AP_NAME);
+  }
 
 #if IMPROV_SETUP_ENABLED
   if (!connected) {
@@ -218,8 +394,13 @@ void initNetwork() {
   }
 
   Serial.println("WiFi Connected!");
+  waitForIPAddress();
   Serial.print("IP Address: ");
   Serial.println(WiFi.localIP());
+
+  // Keep the network that worked (also covers credentials just typed into the
+  // config portal) so the next boot can skip the portal.
+  rememberWiFiNetwork(WiFi.SSID(), WiFi.psk());
 
   // Set WiFi TX power for connected operation (full range by default; lower via
   // WIFI_STA_TX_POWER in user_config.h if a clone board brownouts/drops STA).
@@ -328,7 +509,13 @@ void handleWiFiReconnection() {
     unsigned long currentMillis = millis();
     if (currentMillis - lastReconnectAttempt > WIFI_RECONNECT_INTERVAL) {
       Serial.println("Attempting WiFi reconnection...");
-      WiFi.reconnect();
+      // Try every remembered network, not just the last one: after moving the
+      // stick the previous AP may be gone while another saved one is in range.
+      if (wifiNetCount > 0) {
+        connectKnownWiFiNetworks(5000, 1);
+      } else {
+        WiFi.reconnect();
+      }
       lastReconnectAttempt = currentMillis;
     }
 

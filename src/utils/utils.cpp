@@ -83,6 +83,84 @@ void assertBounds(int value, int minVal, int maxVal, const char* name) {
 #if TOUCH_BUTTON_ENABLED
 // ========== Touch Button Implementation ==========
 
+#if defined(M5STICKC_PLUS2)
+// ----- M5StickC Plus2: physical A / B / C buttons -----
+// The stick has no TTP223 input. All three buttons are read through M5Unified
+// (M5.update() runs inside checkTouchButtonPressed), and a short press of any
+// of them produces the same "tap" event the touch sensor used to deliver, so
+// main.cpp's tap handler (mode cycling, clock-style stepping, triple-tap game
+// mode) is unchanged.
+#include <M5Unified.h>
+
+static bool m5BtnWasPressed = false;
+static unsigned long m5BtnPressStart = 0;
+static uint8_t m5BtnId = 0;              // which button started the press
+static const unsigned long M5_BTN_MIN_TAP_MS = 15;   // shorter is noise
+static const unsigned long M5_BTN_MAX_TAP_MS = 500;  // longer = hold, ignored here
+
+bool isValidTouchPin(int pin) {
+  // Button wiring is fixed by the board. Accepting only the documented
+  // default keeps loadSettings() quiet and the web selector to one option;
+  // the pin value itself is ignored by initTouchButton().
+  return pin == TOUCH_BUTTON_PIN;
+}
+
+const char* touchPinNote(int pin) {
+  return pin == TOUCH_BUTTON_PIN ? "M5StickC button (fixed)" : "";
+}
+
+void applyTouchButtonPin(uint8_t pin) {
+  if (!isValidTouchPin(pin)) return;
+  // No pinMode here: the default GPIO7 is a flash pin on the classic ESP32.
+  settings.touchButtonPin = pin;
+}
+
+void initTouchButton() {
+  resetTouchButtonState();
+  Serial.println("Buttons: M5StickC A/B/C (short press = tap)");
+}
+
+// Returns true once per completed short press; call until it returns false.
+// `when` receives the release time of that tap, `btn` the button (0=A,1=B,2=C).
+bool checkTouchButtonPressed(unsigned long *when, uint8_t *btn) {
+  M5.update();
+  uint8_t id = 0;
+  bool pressed;
+  if (M5.BtnA.isPressed()) {
+    pressed = true;
+    id = 0;
+  } else if (M5.BtnB.isPressed()) {
+    pressed = true;
+    id = 1;
+  } else if (M5.BtnC.isPressed()) {
+    pressed = true;
+    id = 2;
+  } else {
+    pressed = false;
+  }
+  unsigned long now = millis();
+  if (pressed) {
+    if (!m5BtnWasPressed) {
+      m5BtnWasPressed = true;
+      m5BtnPressStart = now;
+      m5BtnId = id;
+    }
+    return false;
+  }
+  if (!m5BtnWasPressed) return false;
+  m5BtnWasPressed = false;
+  unsigned long duration = now - m5BtnPressStart;
+  if (duration < M5_BTN_MIN_TAP_MS || duration >= M5_BTN_MAX_TAP_MS) return false;
+  if (when) *when = now;
+  if (btn) *btn = m5BtnId;
+  return true;
+}
+
+void resetTouchButtonState() {
+  m5BtnWasPressed = false;
+}
+
+#else
 // Edges are captured in an interrupt with their own timestamps. Polling the
 // pin from loop() lost taps whenever a frame or a clock reset held the loop
 // longer than the touch lasted, and stretched or shrank press durations by
@@ -221,7 +299,7 @@ static bool touchEdge(bool active, unsigned long t) {
 
 // Returns true once per completed tap; call until it returns false.
 // `when` receives the release time of that tap.
-bool checkTouchButtonPressed(unsigned long *when) {
+bool checkTouchButtonPressed(unsigned long *when, uint8_t *btn) {
   while (edgeTail != edgeHead) {
     uint8_t i = edgeTail;
     bool active = edgeLevel[i] == TOUCH_ACTIVE_LEVEL;
@@ -229,6 +307,7 @@ bool checkTouchButtonPressed(unsigned long *when) {
     edgeTail = (i + 1) % TOUCH_EDGE_QUEUE;
     if (touchEdge(active, t)) {
       if (when) *when = lastTapTime;
+      if (btn) *btn = 0;
       return true;
     }
   }
@@ -236,6 +315,7 @@ bool checkTouchButtonPressed(unsigned long *when) {
   bool active = digitalRead(settings.touchButtonPin) == TOUCH_ACTIVE_LEVEL;
   if (edgeTail == edgeHead && active != buttonIsPressed && touchEdge(active, millis())) {
     if (when) *when = lastTapTime;
+    if (btn) *btn = 0;
     return true;
   }
   return false;
@@ -248,7 +328,8 @@ void resetTouchButtonState() {
   mediumPressPending = false;
 }
 
-#endif
+#endif // defined(M5STICKC_PLUS2)
+#endif // TOUCH_BUTTON_ENABLED
 
 #if LED_PWM_ENABLED
 // ========== LED PWM Night Light Control ==========

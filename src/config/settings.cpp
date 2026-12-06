@@ -567,12 +567,14 @@ void saveClockStyle() {
   preferences.end();
 }
 
+#if LED_PWM_ENABLED
 void saveLedState() {
   preferences.begin("pcmonitor", false);
   preferences.putBool("ledEnabled", settings.ledEnabled);
   preferences.putUChar("ledBright", settings.ledBrightness);
   preferences.end();
 }
+#endif
 
 void saveSettings() {
   sanitizeBrightnessSettings();
