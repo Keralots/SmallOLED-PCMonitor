@@ -147,6 +147,16 @@ void maintainTimeOverride(const struct tm* timeinfo, bool animationIdle) {
   }
 }
 
+void formatDate(char* out, size_t len, const struct tm& t) {
+  int d = t.tm_mday, m = t.tm_mon + 1, y = t.tm_year + 1900;
+  switch (settings.dateFormat) {
+    case 1:  snprintf(out, len, "%02d/%02d/%04d", m, d, y); break;
+    case 2:  snprintf(out, len, "%04d-%02d-%02d", y, m, d); break;
+    case 3:  snprintf(out, len, "%02d.%02d.%04d", d, m, y); break;
+    default: snprintf(out, len, "%02d/%02d/%04d", d, m, y); break;
+  }
+}
+
 void drawMeridiemIndicator(int x, int y, bool isPM) {
   if (settings.use24Hour) {
     return;
@@ -283,20 +293,7 @@ void displayStandardClock() {
   display.setTextSize(1);
   char dateStr[12];
 
-  switch (settings.dateFormat) {
-    case 0:  // DD/MM/YYYY
-      sprintf(dateStr, "%02d/%02d/%04d", timeinfo.tm_mday, timeinfo.tm_mon + 1, timeinfo.tm_year + 1900);
-      break;
-    case 1:  // MM/DD/YYYY
-      sprintf(dateStr, "%02d/%02d/%04d", timeinfo.tm_mon + 1, timeinfo.tm_mday, timeinfo.tm_year + 1900);
-      break;
-    case 2:  // YYYY-MM-DD
-      sprintf(dateStr, "%04d-%02d-%02d", timeinfo.tm_year + 1900, timeinfo.tm_mon + 1, timeinfo.tm_mday);
-      break;
-    case 3:  // DD.MM.YYYY
-      sprintf(dateStr, "%02d.%02d.%04d", timeinfo.tm_mday, timeinfo.tm_mon + 1, timeinfo.tm_year + 1900);
-      break;
-  }
+  formatDate(dateStr, sizeof(dateStr), timeinfo);
 
   int date_x = (SCREEN_WIDTH - 60) / 2;
   display.setCursor(date_x, 38);
@@ -356,20 +353,7 @@ void displayLargeClock() {
   display.setTextSize(1);
   char dateStr[12];
 
-  switch (settings.dateFormat) {
-    case 0:  // DD/MM/YYYY
-      sprintf(dateStr, "%02d/%02d/%04d", timeinfo.tm_mday, timeinfo.tm_mon + 1, timeinfo.tm_year + 1900);
-      break;
-    case 1:  // MM/DD/YYYY
-      sprintf(dateStr, "%02d/%02d/%04d", timeinfo.tm_mon + 1, timeinfo.tm_mday, timeinfo.tm_year + 1900);
-      break;
-    case 2:  // YYYY-MM-DD
-      sprintf(dateStr, "%04d-%02d-%02d", timeinfo.tm_year + 1900, timeinfo.tm_mon + 1, timeinfo.tm_mday);
-      break;
-    case 3:  // DD.MM.YYYY
-      sprintf(dateStr, "%02d.%02d.%04d", timeinfo.tm_mday, timeinfo.tm_mon + 1, timeinfo.tm_year + 1900);
-      break;
-  }
+  formatDate(dateStr, sizeof(dateStr), timeinfo);
 
   int date_x = (SCREEN_WIDTH - 60) / 2;
   display.setCursor(date_x, 54);

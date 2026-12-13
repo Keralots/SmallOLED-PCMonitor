@@ -168,8 +168,8 @@ bool getTimeWithTimeout(struct tm *timeinfo, unsigned long timeout_ms) {
 
 // Selectable clock styles, in the order the touch button walks them. Ids match
 // AnimatedPixelClock so a style ported later keeps the same number on both
-// devices; 4 is a legacy alias for 3 and 12-15 are that project's styles we
-// have not ported, so neither appears here.
+// devices; 4 is a legacy alias for 3 and 12, 13, 15 and 17 are that project's
+// styles we have not ported, so neither appears here.
 const uint8_t CLOCK_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 16, 18, 19};
 const uint8_t CLOCK_STYLE_COUNT = sizeof(CLOCK_STYLES) / sizeof(CLOCK_STYLES[0]);
 
@@ -325,6 +325,11 @@ DisplayMode currentDisplayMode() {
   return MODE_CLOCK;
 }
 
+// Every style except Standard (1) and Large (2) moves between minute changes.
+static bool isAnimatedClockStyle(uint8_t style) {
+  return isValidClockStyle(style) && style != 1 && style != 2;
+}
+
 // Returns optimal refresh rate in Hz based on current display mode
 int getOptimalRefreshRate() {
   // Checked before the manual-rate override: the visualizer is a transient,
@@ -356,13 +361,8 @@ int getOptimalRefreshRate() {
 #if TOUCH_BUTTON_ENABLED
     // Immediately boost to 40 Hz when in manual clock mode for animated clocks
     if (manualClockMode && settings.boostAnimationRefresh &&
-        (settings.clockStyle == 0 || settings.clockStyle == 3 ||
-         settings.clockStyle == 4 || settings.clockStyle == 5 ||
-         settings.clockStyle == 6 || settings.clockStyle == 7 ||
-         settings.clockStyle == 8 || settings.clockStyle == 9 ||
-         settings.clockStyle == 10 || settings.clockStyle == 11 ||
-         settings.clockStyle == 16 || settings.clockStyle == 18 ||
-         settings.clockStyle == 19)) {
+        isAnimatedClockStyle(settings.clockStyle) &&
+        settings.clockStyle != WEATHER_STYLE_ID) {
       return 60; // Instant boost for smooth manual clock mode
     }
 #endif
@@ -373,14 +373,7 @@ int getOptimalRefreshRate() {
       return 60;
     }
 
-    if (settings.clockStyle == 0 || settings.clockStyle == 3 ||
-        settings.clockStyle == 4 || settings.clockStyle == 5 ||
-        settings.clockStyle == 6 || settings.clockStyle == 7 ||
-        settings.clockStyle == 8 || settings.clockStyle == 9 ||
-        settings.clockStyle == 10 || settings.clockStyle == 11 ||
-        settings.clockStyle == 14 || settings.clockStyle == 16 ||
-        settings.clockStyle == 18 || settings.clockStyle == 19) {
-      // Animated clocks (Mario, Space Invaders, Space Ship, Pong, Pac-Man, Snake, Tetris, Cycle, Asteroids, Dino, Weather, TRON, Life, Dragon Ball)
+    if (isAnimatedClockStyle(settings.clockStyle)) {
       return 20; // 20 Hz keeps character movement smooth
     } else {
       // Static clocks (Standard, Large)
@@ -628,12 +621,10 @@ void loop() {
   // Retry NTP sync periodically if not synced
   if (!ntpSynced && millis() - lastNtpSyncTime > 30000) {
     struct tm timeinfo;
-    if (getLocalTime(&timeinfo, 100)) {
-      if (timeinfo.tm_year > 120) {
-        ntpSynced = true;
-        lastNtpSyncTime = millis();
-        Serial.println("NTP sync successful (retry)");
-      }
+    if (peekLocalTime(&timeinfo)) {
+      ntpSynced = true;
+      lastNtpSyncTime = millis();
+      Serial.println("NTP sync successful (retry)");
     } else {
       applyTimezone();  // SNTP client might be dead - restart it
       Serial.println("NTP retry: restarted SNTP client");

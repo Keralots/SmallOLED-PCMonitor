@@ -46,6 +46,9 @@ void maintainTimeOverride(const struct tm* timeinfo, bool animationIdle);
 // touch-button cycle, /save, and /api/import when clockStyle changes).
 void resetClockAnimationState();
 
+// settings.dateFormat applied to t; out needs 11 bytes
+void formatDate(char* out, size_t len, const struct tm& t);
+
 // Draw a compact AM/PM indicator when 12-hour mode is active
 void drawMeridiemIndicator(int x, int y, bool isPM);
 

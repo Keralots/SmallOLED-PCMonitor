@@ -158,7 +158,6 @@ Taps are counted until 350ms after the last release, so a single tap acts with t
 ```cpp
 #define TOUCH_BUTTON_ENABLED 1      // 1 = enabled, 0 = disabled
 #define TOUCH_BUTTON_PIN 7          // GPIO pin (default: 7)
-#define TOUCH_DEBOUNCE_MS 50       // Debounce delay (default: 100ms)
 #define TOUCH_ACTIVE_LEVEL HIGH     // HIGH for TTP223 (active HIGH)
 ```
 

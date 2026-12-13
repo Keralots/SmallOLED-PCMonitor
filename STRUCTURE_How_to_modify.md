@@ -20,7 +20,6 @@ src/config/user_config.h
 | `UDP_PORT` | user_config.h:36 | Port for receiving PC stats (4210) |
 | `TOUCH_BUTTON_ENABLED` | user_config.h:73 | TTP223 touch sensor: 1 = enabled, 0 = disabled |
 | `TOUCH_BUTTON_PIN` | user_config.h:74 | GPIO pin for TTP223 touch sensor (default: 7) |
-| `TOUCH_DEBOUNCE_MS` | user_config.h:75 | Button debounce delay in milliseconds (default: 200) |
 | `TOUCH_ACTIVE_LEVEL` | user_config.h:76 | TTP223 signal level: HIGH or LOW (default: HIGH) |
 
 ---
@@ -203,7 +202,6 @@ Edit `src/config/user_config.h`:
 |---------|---------|-------------|
 | `TOUCH_BUTTON_ENABLED` | 0 | Set to 1 to enable touch button support |
 | `TOUCH_BUTTON_PIN` | 7 | GPIO pin connected to TTP223 signal |
-| `TOUCH_DEBOUNCE_MS` | 200 | Button debounce delay (milliseconds) |
 | `TOUCH_ACTIVE_LEVEL` | HIGH | Signal level when touched (HIGH or LOW) |
 
 **To enable:** Set `TOUCH_BUTTON_ENABLED 1` and rebuild/upload.
